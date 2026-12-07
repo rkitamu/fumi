@@ -21,13 +21,10 @@ Windows では `python fumi <サブコマンド>` の形で実行します。
 
 ```sh
 # 起動の情報を記録する（同じ名前の記録は置き換え、セッション ID は空に戻る）
-fumi register myns alice --kind claude --cwd ~/repo --env ROLE=lead --meta tab=main -- claude --model opus
+fumi register myns alice --kind claude --cwd ~/repo --env ROLE=lead -- claude --model opus
 
 # セッション ID を書く
 fumi session myns alice 0b6f...
-
-# 1 つ取り出す（JSON 1 つ）
-fumi get myns alice
 
 # 一覧（1 行に JSON 1 つ）。名前空間を省くと全部
 fumi list myns
@@ -43,11 +40,11 @@ fumi stop
 
 ```json
 {"namespace": "myns", "name": "alice", "kind": "claude", "cwd": "/home/me/repo",
- "argv": ["claude", "--model", "opus"], "env": {"ROLE": "lead"}, "meta": {"tab": "main"},
+ "argv": ["claude", "--model", "opus"], "env": {"ROLE": "lead"},
  "session_id": "0b6f...", "updated_at": "2026-12-08T10:00:00+0900"}
 ```
 
-終了コード: 0 は成功、1 は要求を断られた（記録が無いなど）、2 は使い方の誤り、3 はサーバーにつながらなかった。
+終了コード: 0 は成功、1 は失敗（記録が無い、サーバーにつながらないなど）、2 は使い方の誤り。
 
 状態は `~/.local/state/fumi/` に置きます。環境変数 `FUMI_STATE_DIR` で別の場所にできます。
 

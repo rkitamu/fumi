@@ -30,6 +30,10 @@ class FumiTest(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr)
         return p.stdout
 
+    def get(self, ns, name):
+        recs = [json.loads(l) for l in self.ok("list", ns).splitlines()]
+        return next(r for r in recs if r["name"] == name)
+
     def server_info(self):
         with open(os.path.join(self.tmp.name, "server.json")) as f:
             return json.load(f)
@@ -42,17 +46,16 @@ class FumiTest(unittest.TestCase):
 
     def test_register_get_session_list_remove(self):
         self.ok("register", "ns1", "a", "--kind", "claude", "--cwd", self.tmp.name,
-                "--env", "X=1", "--env", "Y=a=b", "--meta", "ws=w1", "--", "claude", "--model", "opus")
-        rec = json.loads(self.ok("get", "ns1", "a"))
+                "--env", "X=1", "--env", "Y=a=b", "--", "claude", "--model", "opus")
+        rec = self.get("ns1", "a")
         self.assertEqual(rec["argv"], ["claude", "--model", "opus"])
         self.assertEqual(rec["env"], {"X": "1", "Y": "a=b"})
-        self.assertEqual(rec["meta"], {"ws": "w1"})
         self.assertEqual(rec["kind"], "claude")
         self.assertEqual(rec["cwd"], self.tmp.name)
         self.assertIsNone(rec["session_id"])
 
         self.ok("session", "ns1", "a", "sid-1")
-        self.assertEqual(json.loads(self.ok("get", "ns1", "a"))["session_id"], "sid-1")
+        self.assertEqual(self.get("ns1", "a")["session_id"], "sid-1")
 
         self.ok("register", "ns1", "b", "--", "x")
         self.ok("register", "ns2", "a", "--", "y")
@@ -66,16 +69,15 @@ class FumiTest(unittest.TestCase):
         self.assertEqual(self.ok("list", "ns2").count("\n"), 1)
 
     def test_missing_record(self):
-        p = self.fumi("get", "ns", "none")
+        p = self.fumi("session", "ns", "none", "sid")
         self.assertEqual(p.returncode, 1)
         self.assertIn("記録がありません", p.stderr)
-        self.assertEqual(self.fumi("session", "ns", "none", "sid").returncode, 1)
 
     def test_register_replaces_and_clears_session(self):
         self.ok("register", "ns", "a", "--", "old")
         self.ok("session", "ns", "a", "sid")
         self.ok("register", "ns", "a", "--", "new")
-        rec = json.loads(self.ok("get", "ns", "a"))
+        rec = self.get("ns", "a")
         self.assertEqual(rec["argv"], ["new"])
         self.assertIsNone(rec["session_id"])
 
@@ -84,7 +86,7 @@ class FumiTest(unittest.TestCase):
         self.ok("session", "ns", "a", "sid")
         port = self.server_info()["port"]
         self.ok("stop")
-        rec = json.loads(self.ok("get", "ns", "a"))  # 裏で起動し直す
+        rec = self.get("ns", "a")  # 裏で起動し直す
         self.assertEqual(rec["session_id"], "sid")
         self.assertNotEqual(self.server_info()["port"], port)
 
@@ -100,10 +102,9 @@ class FumiTest(unittest.TestCase):
         self.ok("list")
         resp = self.raw(json.dumps({"op": "list", "token": "bad"}))
         self.assertEqual(resp, {"ok": False, "error": "トークンが合いません"})
-        resp = self.raw(json.dumps({"op": "list"}))
-        self.assertFalse(resp["ok"])
-        resp = self.raw("not json")
-        self.assertFalse(resp["ok"])
+        self.assertFalse(self.raw(json.dumps({"op": "list"}))["ok"])
+        self.assertFalse(self.raw("not json")["ok"])
+        self.assertFalse(self.raw("[1]")["ok"])
 
     def test_stale_server_file(self):
         # 死んだサーバーの server.json が残っていても、起動し直してつながる
@@ -129,7 +130,6 @@ class FumiTest(unittest.TestCase):
     def test_usage_error(self):
         self.assertEqual(self.fumi("register", "ns").returncode, 2)
         self.assertEqual(self.fumi("register", "ns", "a", "--env", "noequal").returncode, 1)
-        self.assertEqual(self.fumi("list", "--", "x").returncode, 2)
 
 
 if __name__ == "__main__":
